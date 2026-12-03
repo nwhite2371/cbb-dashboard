@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBB Model Dashboard</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #0b0b0b;
+  --good: #0ca30c; --good-text: #006300; --critical: #d03b3b; --warning: #fab219;
+  --wash: rgba(42,120,214,0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface-1: #1a1a19;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #f0efec;
+    --good-text: #0ca30c; --wash: rgba(57,135,229,0.14);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+.wrap { max-width: 1240px; margin: 0 auto; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  flex-wrap: wrap; margin-bottom: 20px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; }
+h2 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.muted { color: var(--text-muted); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 20px; margin-bottom: 20px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-end;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px;
+  margin-bottom: 20px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 26px; font-weight: 650; margin: 2px 0; }
+.tile .note { color: var(--text-muted); font-size: 12px; }
+.pos { color: var(--good-text); } .neg { color: var(--critical); }
+.controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.controls label { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px;
+  align-items: center; }
+input[type=search], select { font: inherit; color: var(--text-primary);
+  background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--grid);
+  white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; cursor: pointer;
+  user-select: none; position: sticky; top: 0; background: var(--surface-1); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th[aria-sort="ascending"]::after { content: " \25B2"; font-size: 9px; }
+th[aria-sort="descending"]::after { content: " \25BC"; font-size: 9px; }
+tbody tr:hover { background: var(--wash); }
+.badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; }
+.strong { font-weight: 650; }
+.res { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.res::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.res.win { color: var(--good-text); } .res.loss { color: var(--critical); }
+.res.push { color: var(--text-muted); }
+.edge-bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--series-1);
+  vertical-align: middle; margin-left: 6px; opacity: .85; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 260px; overflow: visible; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary);
+  margin: 2px 0 8px; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.legend i.dash { background: none; border-top: 2px dashed var(--text-muted); height: 0; }
+.tooltip { position: absolute; pointer-events: none; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; min-width: 150px; z-index: 5; }
+.tooltip .t-date { color: var(--text-secondary); margin-bottom: 4px; }
+.tooltip .row { display: flex; justify-content: space-between; gap: 14px; }
+.tooltip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+details { margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+details table { margin-top: 6px; }
+.empty { color: var(--text-muted); padding: 18px 0; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 13px; }
+.kv div:nth-child(odd) { color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <header>
+    <div>
+      <h1>CBB Model Dashboard</h1>
+      <div class="sub" id="season-range"></div>
+    </div>
+    <div class="sub" id="generated"></div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <div class="card-head">
+      <div><h2 id="picks-title">Today's picks</h2>
+        <div class="sub">Edge = how far the model is from the DraftKings line. Click a column to sort.</div></div>
+      <div class="controls">
+        <input type="search" id="pick-search" placeholder="Search team" aria-label="Search team">
+        <label>Min spread edge
+          <select id="pick-edge"><option value="0">Any</option><option value="2">2+</option>
+            <option value="4">4+</option><option value="7">7+</option></select></label>
+        <label><input type="checkbox" id="pick-line"> Only games with a line</label>
+      </div>
+    </div>
+    <div class="table-scroll"><table id="picks-table"></table></div>
+    <div class="empty" id="picks-empty" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div><h2 id="results-title">Last graded day</h2>
+        <div class="sub" id="results-summary"></div></div>
+    </div>
+    <div class="table-scroll"><table id="results-table"></table></div>
+    <div class="empty" id="results-empty" hidden></div>
+  </section>
+
+  <div id="season-section">
+    <section class="card chart" id="chart-profit">
+      <h2 id="profit-title">Season profit</h2>
+      <div class="sub" id="profit-sub"></div>
+      <div class="legend"><span><i style="background:var(--series-3)"></i>Total</span>
+        <span><i style="background:var(--series-1)"></i>ATS</span>
+        <span><i style="background:var(--series-2)"></i>Over/under</span>
+        <span><i class="dash"></i>Break-even ($0)</span></div>
+      <svg role="img" aria-label="Cumulative betting profit by day: total, ATS and over/under"></svg>
+      <div class="tooltip"></div>
+      <details><summary>Show data</summary><div class="table-scroll"><table class="data"></table></div></details>
+    </section>
+    <section class="card">
+      <h2>Results by game type</h2>
+      <div class="sub" style="margin-bottom:12px">Where the model makes and loses money. Mismatches (big spreads) and conference games behave differently, so judge each on its own. Faded win % = fewer than 100 decided bets, too few to judge.</div>
+      <div style="display:grid; gap:18px">
+        <div><div class="sub strong" style="margin-bottom:4px">By spread size</div>
+          <div class="table-scroll"><table id="seg-spread"></table></div></div>
+        <div><div class="sub strong" style="margin-bottom:4px">Conference vs non-conference</div>
+          <div class="table-scroll"><table id="seg-conf"></table></div>
+          <div class="sub muted" id="seg-unknown" style="margin-top:6px" hidden>Unknown = graded before conference games were tagged. Re-grade those dates to fill it in: <code>python finalresults.py STARTDATE-ENDDATE</code></div></div>
+      </div>
+    </section>
+    <div class="charts">
+      <section class="card chart" id="chart-winpct">
+        <h2>Season win % against the line</h2>
+        <div class="sub">Cumulative, by game day. The dashed line is break-even at -110.</div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>ATS</span>
+          <span><i style="background:var(--series-2)"></i>Over/under</span>
+          <span><i class="dash"></i>Break-even</span></div>
+        <svg role="img" aria-label="Cumulative ATS and over/under win percentage by day"></svg>
+        <div class="tooltip"></div>
+        <details><summary>Show data</summary><div class="table-scroll"><table class="data"></table></div></details>
+      </section>
+      <section class="card chart" id="chart-mae">
+        <h2>Daily margin error: model vs DraftKings</h2>
+        <div class="sub">Average points off on the final margin, games with a line. Lower is better.</div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>Model</span>
+          <span><i style="background:var(--series-2)"></i>DraftKings line</span></div>
+        <svg role="img" aria-label="Daily margin mean absolute error, model versus DraftKings"></svg>
+        <div class="tooltip"></div>
+        <details><summary>Show data</summary><div class="table-scroll"><table class="data"></table></div></details>
+      </section>
+      <section class="card chart" id="chart-edge-ats">
+        <h2>ATS win % by edge size</h2>
+        <div class="sub">If the model has real skill, bigger edges should win more often.</div>
+        <div class="legend"><span><i class="dash"></i>Break-even 52.4% at -110</span></div>
+        <svg role="img" aria-label="ATS win percentage by spread edge bucket"></svg>
+        <div class="tooltip"></div>
+        <details><summary>Show data</summary><div class="table-scroll"><table class="data"></table></div></details>
+      </section>
+      <section class="card chart" id="chart-edge-ou">
+        <h2>Over/under win % by edge size</h2>
+        <div class="sub">Same check for totals.</div>
+        <div class="legend"><span><i class="dash"></i>Break-even 52.4% at -110</span></div>
+        <svg role="img" aria-label="Over/under win percentage by total edge bucket"></svg>
+        <div class="tooltip"></div>
+        <details><summary>Show data</summary><div class="table-scroll"><table class="data"></table></div></details>
+      </section>
+    </div>
+    <section class="card">
+      <h2>Home court</h2>
+      <div class="sub" style="margin-bottom:10px">Margin bias = actual minus predicted home margin. On true home games it shows home-court value the model is missing.</div>
+      <div class="kv" id="home-court"></div>
+    </section>
+  </div>
+  <div class="card empty" id="season-empty" hidden>No graded games yet. Run <code>finalresults.py</code> the morning after a slate and the season charts will appear here.</div>
+</div></div>
+
+<script>
+const DATA = {"generated": "2026-12-03 12:02", "picks_date": "20261203", "picks": [{"Away Team": "Western Illinois", "Home Team": "Indiana", "Away Score": 57.0, "Home Score": 84.6, "Neutral Site": false, "Venue City": "Bloomington, IN", "Model Home Spread": -27.599999999999994, "DK Home Spread": -36.5, "Spread Edge Abs": 8.900000000000006, "ATS Pick": "Western Illinois", "Total": 141.6, "DK Over Under": 143.5, "Total Edge Abs": 1.9000000000000057, "O/U Pick": "Under"}, {"Away Team": "Princeton", "Home Team": "Vermont", "Away Score": 69.9, "Home Score": 67.9, "Neutral Site": false, "Venue City": "Burlington, VT", "Model Home Spread": 2.0, "DK Home Spread": 2.5, "Spread Edge Abs": 0.5, "ATS Pick": "Vermont", "Total": 137.9, "DK Over Under": 137.5, "Total Edge Abs": 0.4000000000000057, "O/U Pick": "Over"}, {"Away Team": "South Dakota", "Home Team": "North Florida", "Away Score": 83.0, "Home Score": 85.8, "Neutral Site": false, "Venue City": "Jacksonville, FL", "Model Home Spread": -2.799999999999997, "DK Home Spread": -1.5, "Spread Edge Abs": 1.2999999999999972, "ATS Pick": "North Florida", "Total": 168.8, "DK Over Under": 162.5, "Total Edge Abs": 6.300000000000011, "O/U Pick": "Over"}, {"Away Team": "James Madison", "Home Team": "Elon", "Away Score": 74.6, "Home Score": 71.9, "Neutral Site": false, "Venue City": "Elon, NC", "Model Home Spread": 2.6999999999999886, "DK Home Spread": 2.5, "Spread Edge Abs": 0.19999999999998863, "ATS Pick": "James Madison", "Total": 146.5, "DK Over Under": 148.5, "Total Edge Abs": 2.0, "O/U Pick": "Under"}, {"Away Team": "Coppin St.", "Home Team": "VCU", "Away Score": 57.4, "Home Score": 79.8, "Neutral Site": false, "Venue City": "Richmond, VA", "Model Home Spread": -22.4, "DK Home Spread": -30.5, "Spread Edge Abs": 8.100000000000001, "ATS Pick": "Coppin St.", "Total": 137.2, "DK Over Under": 137.5, "Total Edge Abs": 0.30000000000001137, "O/U Pick": "Under"}, {"Away Team": "Binghamton", "Home Team": "Le Moyne", "Away Score": 70.8, "Home Score": 73.3, "Neutral Site": false, "Venue City": "Syracuse, NY", "Model Home Spread": -2.5, "DK Home Spread": -2.5, "Spread Edge Abs": 0.0, "ATS Pick": null, "Total": 144.1, "DK Over Under": 147.5, "Total Edge Abs": 3.4000000000000057, "O/U Pick": "Under"}, {"Away Team": "Northern Illinois", "Home Team": "Green Bay", "Away Score": 73.2, "Home Score": 72.2, "Neutral Site": false, "Venue City": "Ashwaubenon, WI", "Model Home Spread": 1.0, "DK Home Spread": -1.5, "Spread Edge Abs": 2.5, "ATS Pick": "Northern Illinois", "Total": 145.4, "DK Over Under": 141.5, "Total Edge Abs": 3.9000000000000057, "O/U Pick": "Over"}, {"Away Team": "Missouri St.", "Home Team": "Arkansas St.", "Away Score": 74.2, "Home Score": 82.9, "Neutral Site": false, "Venue City": "Jonesboro, AR", "Model Home Spread": -8.700000000000003, "DK Home Spread": -10.5, "Spread Edge Abs": 1.7999999999999972, "ATS Pick": "Missouri St.", "Total": 157.1, "DK Over Under": 159.5, "Total Edge Abs": 2.4000000000000057, "O/U Pick": "Under"}, {"Away Team": "Grambling St.", "Home Team": "Howard", "Away Score": 69.1, "Home Score": 76.5, "Neutral Site": false, "Venue City": "Washington, DC", "Model Home Spread": -7.400000000000006, "DK Home Spread": -9.5, "Spread Edge Abs": 2.0999999999999943, "ATS Pick": "Grambling St.", "Total": 145.6, "DK Over Under": 144.5, "Total Edge Abs": 1.0999999999999943, "O/U Pick": "Over"}, {"Away Team": "UT Rio Grande Valley", "Home Team": "Nicholls", "Away Score": 70.7, "Home Score": 70.5, "Neutral Site": false, "Venue City": "Thibodaux, LA", "Model Home Spread": 0.20000000000000284, "DK Home Spread": 2.5, "Spread Edge Abs": 2.299999999999997, "ATS Pick": "Nicholls", "Total": 141.3, "DK Over Under": 140.5, "Total Edge Abs": 0.8000000000000114, "O/U Pick": "Over"}, {"Away Team": "Washington St.", "Home Team": "Southern Illinois", "Away Score": 78.0, "Home Score": 75.5, "Neutral Site": false, "Venue City": "Carbondale, IL", "Model Home Spread": 2.5, "DK Home Spread": 1.5, "Spread Edge Abs": 1.0, "ATS Pick": "Washington St.", "Total": 153.5, "DK Over Under": 151.5, "Total Edge Abs": 2.0, "O/U Pick": "Over"}, {"Away Team": "Wright St.", "Home Team": "Milwaukee", "Away Score": 75.7, "Home Score": 70.1, "Neutral Site": false, "Venue City": "Milwaukee, WI", "Model Home Spread": 5.6000000000000085, "DK Home Spread": 3.5, "Spread Edge Abs": 2.1000000000000085, "ATS Pick": "Wright St.", "Total": 145.8, "DK Over Under": 147.5, "Total Edge Abs": 1.6999999999999886, "O/U Pick": "Under"}, {"Away Team": "Montana", "Home Team": "Northern Arizona", "Away Score": 66.1, "Home Score": 71.3, "Neutral Site": false, "Venue City": "Flagstaff, AZ", "Model Home Spread": -5.200000000000003, "DK Home Spread": -1.5, "Spread Edge Abs": 3.700000000000003, "ATS Pick": "Northern Arizona", "Total": 137.4, "DK Over Under": 137.5, "Total Edge Abs": 0.09999999999999432, "O/U Pick": "Under"}, {"Away Team": "Idaho", "Home Team": "Northern Colorado", "Away Score": 73.4, "Home Score": 74.2, "Neutral Site": false, "Venue City": "Greeley, CO", "Model Home Spread": -0.7999999999999972, "DK Home Spread": 1.5, "Spread Edge Abs": 2.299999999999997, "ATS Pick": "Northern Colorado", "Total": 147.6, "DK Over Under": 149.5, "Total Edge Abs": 1.9000000000000057, "O/U Pick": "Under"}, {"Away Team": "UC Davis", "Home Team": "North Dakota St.", "Away Score": 70.1, "Home Score": 72.8, "Neutral Site": false, "Venue City": "Fargo, ND", "Model Home Spread": -2.700000000000003, "DK Home Spread": -4.5, "Spread Edge Abs": 1.7999999999999972, "ATS Pick": "UC Davis", "Total": 142.9, "DK Over Under": 141.5, "Total Edge Abs": 1.4000000000000057, "O/U Pick": "Over"}, {"Away Team": "Idaho St.", "Home Team": "Southern Utah", "Away Score": 73.5, "Home Score": 76.6, "Neutral Site": false, "Venue City": "Cedar City, UT", "Model Home Spread": -3.0999999999999943, "DK Home Spread": -2.5, "Spread Edge Abs": 0.5999999999999943, "ATS Pick": "Southern Utah", "Total": 150.2, "DK Over Under": 151.5, "Total Edge Abs": 1.3000000000000114, "O/U Pick": "Under"}, {"Away Team": "Weber St.", "Home Team": "Utah Tech", "Away Score": 75.7, "Home Score": 82.7, "Neutral Site": false, "Venue City": "St. George, UT", "Model Home Spread": -7.0, "DK Home Spread": -5.5, "Spread Edge Abs": 1.5, "ATS Pick": "Utah Tech", "Total": 158.4, "DK Over Under": 157.5, "Total Edge Abs": 0.9000000000000057, "O/U Pick": "Over"}, {"Away Team": "UC Santa Barbara", "Home Team": "Cal St. Bakersfield", "Away Score": 80.4, "Home Score": 70.9, "Neutral Site": false, "Venue City": "Bakersfield, CA", "Model Home Spread": 9.5, "DK Home Spread": 8.5, "Spread Edge Abs": 1.0, "ATS Pick": "UC Santa Barbara", "Total": 151.3, "DK Over Under": 147.5, "Total Edge Abs": 3.8000000000000114, "O/U Pick": "Over"}, {"Away Team": "Cal Poly", "Home Team": "CSUN", "Away Score": 83.5, "Home Score": 87.0, "Neutral Site": false, "Venue City": "Northridge, CA", "Model Home Spread": -3.5, "DK Home Spread": -4.5, "Spread Edge Abs": 1.0, "ATS Pick": "Cal Poly", "Total": 170.5, "DK Over Under": 173.5, "Total Edge Abs": 3.0, "O/U Pick": "Under"}, {"Away Team": "UC Riverside", "Home Team": "UC Irvine", "Away Score": 66.9, "Home Score": 76.4, "Neutral Site": false, "Venue City": "Irvine, CA", "Model Home Spread": -9.5, "DK Home Spread": -9.5, "Spread Edge Abs": 0.0, "ATS Pick": null, "Total": 143.3, "DK Over Under": 141.5, "Total Edge Abs": 1.8000000000000114, "O/U Pick": "Over"}, {"Away Team": "Utah Valley", "Home Team": "Long Beach St.", "Away Score": 75.8, "Home Score": 71.8, "Neutral Site": false, "Venue City": "Long Beach, CA", "Model Home Spread": 4.0, "DK Home Spread": 6.5, "Spread Edge Abs": 2.5, "ATS Pick": "Long Beach St.", "Total": 147.6, "DK Over Under": 143.5, "Total Edge Abs": 4.099999999999994, "O/U Pick": "Over"}, {"Away Team": "Sacramento St.", "Home Team": "Cal St. Fullerton", "Away Score": 78.2, "Home Score": 85.9, "Neutral Site": false, "Venue City": "Fullerton, CA", "Model Home Spread": -7.700000000000003, "DK Home Spread": -6.5, "Spread Edge Abs": 1.2000000000000028, "ATS Pick": "Cal St. Fullerton", "Total": 164.1, "DK Over Under": 166.5, "Total Edge Abs": 2.4000000000000057, "O/U Pick": "Under"}, {"Away Team": "Eastern Washington", "Home Team": "Portland St.", "Away Score": 75.3, "Home Score": 78.7, "Neutral Site": false, "Venue City": "Portland, OR", "Model Home Spread": -3.4000000000000057, "DK Home Spread": -4.5, "Spread Edge Abs": 1.0999999999999943, "ATS Pick": "Eastern Washington", "Total": 154.0, "DK Over Under": 153.5, "Total Edge Abs": 0.5, "O/U Pick": "Over"}, {"Away Team": "Cal Baptist", "Home Team": "UC San Diego", "Away Score": 67.8, "Home Score": 80.5, "Neutral Site": false, "Venue City": "San Diego, CA", "Model Home Spread": -12.700000000000003, "DK Home Spread": -12.5, "Spread Edge Abs": 0.20000000000000284, "ATS Pick": "UC San Diego", "Total": 148.3, "DK Over Under": 147.5, "Total Edge Abs": 0.8000000000000114, "O/U Pick": "Over"}], "results_date": "20261130", "results": [{"Away Team": "Rider", "Home Team": "Connecticut", "Away Score": 56.6, "Home Score": 87.9, "Away Actual Score": 49.0, "Home Actual Score": 103.0, "Margin Error": 22.699999999999996, "Total Error": 7.5, "Winner Correct": true, "ATS Pick": "Rider", "ATS Result": "Loss", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 13.199999999999996, "Total Edge Abs": 6.0, "ATS Profit": -5.0, "O/U Profit": 4.424778761061947, "Bet Profit": -0.5752212389380533}, {"Away Team": "Florida A&M", "Home Team": "Kennesaw St.", "Away Score": 66.7, "Home Score": 83.6, "Away Actual Score": 54.0, "Home Actual Score": 70.0, "Margin Error": -0.8999999999999915, "Total Error": -26.30000000000001, "Winner Correct": true, "ATS Pick": "Florida A&M", "ATS Result": "Win", "O/U Pick": "Under", "O/U Result": "Win", "Spread Edge Abs": 7.6000000000000085, "Total Edge Abs": 6.199999999999989, "ATS Profit": 4.8076923076923075, "O/U Profit": 4.62962962962963, "Bet Profit": 9.437321937321936}, {"Away Team": "Binghamton", "Home Team": "Fairleigh Dickinson", "Away Score": 67.8, "Home Score": 70.8, "Away Actual Score": 70.0, "Home Actual Score": 76.0, "Margin Error": 3.0, "Total Error": 7.5, "Winner Correct": true, "ATS Pick": "Binghamton", "ATS Result": "Loss", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 0.5, "Total Edge Abs": 2.0, "ATS Profit": -5.0, "O/U Profit": 4.587155963302752, "Bet Profit": -0.4128440366972477}, {"Away Team": "Southeast Missouri", "Home Team": "Wichita St.", "Away Score": 66.0, "Home Score": 87.1, "Away Actual Score": 70.0, "Home Actual Score": 97.0, "Margin Error": 5.900000000000006, "Total Error": 13.900000000000006, "Winner Correct": true, "ATS Pick": "Wichita St.", "ATS Result": "Win", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 0.5999999999999943, "Total Edge Abs": 2.5999999999999943, "ATS Profit": 4.716981132075472, "O/U Profit": 4.587155963302752, "Bet Profit": 9.304137095378223}, {"Away Team": "Lindenwood", "Home Team": "Missouri St.", "Away Score": 65.4, "Home Score": 73.1, "Away Actual Score": 84.0, "Home Actual Score": 61.0, "Margin Error": -30.69999999999999, "Total Error": 6.400000000000006, "Winner Correct": false, "ATS Pick": "Missouri St.", "ATS Result": "Loss", "O/U Pick": "Under", "O/U Result": "Loss", "Spread Edge Abs": 0.19999999999998863, "Total Edge Abs": 1.9000000000000057, "ATS Profit": -5.0, "O/U Profit": -5.0, "Bet Profit": -10.0}, {"Away Team": "Washington St.", "Home Team": "Murray St.", "Away Score": 72.0, "Home Score": 79.7, "Away Actual Score": 72.0, "Home Actual Score": 76.0, "Margin Error": -3.700000000000003, "Total Error": -3.6999999999999886, "Winner Correct": true, "ATS Pick": "Washington St.", "ATS Result": "Win", "O/U Pick": "Under", "O/U Result": "Win", "Spread Edge Abs": 2.799999999999997, "Total Edge Abs": 6.800000000000011, "ATS Profit": 4.761904761904762, "O/U Profit": 4.424778761061947, "Bet Profit": 9.186683522966709}, {"Away Team": "Montana St.", "Home Team": "South Dakota", "Away Score": 78.4, "Home Score": 72.3, "Away Actual Score": 84.0, "Home Actual Score": 72.0, "Margin Error": -5.8999999999999915, "Total Error": 5.300000000000011, "Winner Correct": true, "ATS Pick": "Montana St.", "ATS Result": "Win", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 1.6000000000000085, "Total Edge Abs": 4.199999999999989, "ATS Profit": 4.504504504504505, "O/U Profit": 4.672897196261682, "Bet Profit": 9.177401700766186}, {"Away Team": "Western Illinois", "Home Team": "Houston Christian", "Away Score": 63.3, "Home Score": 75.2, "Away Actual Score": 65.0, "Home Actual Score": 80.0, "Margin Error": 3.0999999999999943, "Total Error": 6.599999999999994, "Winner Correct": true, "ATS Pick": "Western Illinois", "ATS Result": "Loss", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 1.5999999999999943, "Total Edge Abs": 2.9000000000000057, "ATS Profit": -5.0, "O/U Profit": 4.464285714285714, "Bet Profit": -0.5357142857142856}, {"Away Team": "Chicago St.", "Home Team": "Evansville", "Away Score": 65.5, "Home Score": 72.7, "Away Actual Score": 81.0, "Home Actual Score": 85.0, "Margin Error": -3.200000000000003, "Total Error": 27.69999999999999, "Winner Correct": true, "ATS Pick": "Chicago St.", "ATS Result": "Win", "O/U Pick": "Over", "O/U Result": "Win", "Spread Edge Abs": 0.29999999999999716, "Total Edge Abs": 4.800000000000011, "ATS Profit": 4.62962962962963, "O/U Profit": 4.716981132075472, "Bet Profit": 9.3466107617051}, {"Away Team": "Montana", "Home Team": "Arizona St.", "Away Score": 64.6, "Home Score": 79.6, "Away Actual Score": 57.0, "Home Actual Score": 72.0, "Margin Error": 0.0, "Total Error": -15.199999999999989, "Winner Correct": true, "ATS Pick": "Montana", "ATS Result": "Win", "O/U Pick": "Over", "O/U Result": "Loss", "Spread Edge Abs": 7.5, "Total Edge Abs": 2.6999999999999886, "ATS Profit": 4.3478260869565215, "O/U Profit": -5.0, "Bet Profit": -0.6521739130434785}], "season": {"from": "20261113", "to": "20261130", "days": 18, "overall": {"games": 812, "winner_pct": 0.7266009852216748, "margin_mae": 10.17179802955665, "margin_bias": 1.7035714285714285, "total_mae": 13.707142857142856, "total_bias": -0.5985221674876843, "games_with_line": 802, "model_margin_mae_vs_line_games": 10.164962593516208, "dk_margin_mae": 9.831670822942643, "model_total_mae_vs_line_games": 13.788888888888888, "dk_total_mae": 13.368913857677903}, "ats": {"W": 426, "L": 368, "P": 0, "n": 794, "pct": 0.5365239294710328}, "ou": {"W": 416, "L": 381, "P": 0, "n": 797, "pct": 0.5219573400250941}, "money": {"unit": 5.0, "ats": {"bets": 794, "wagered": 3970.0, "profit": 93.42100766195402, "roi": 0.023531739965227713}, "ou": {"bets": 797, "wagered": 3985.0, "profit": -12.728135493814982, "roi": -0.003194011416264738}, "total": {"bets": 1591, "wagered": 7955.0, "profit": 80.69287216813903, "roi": 0.010143667148728979}}, "ats_by_edge": [{"Edge (pts)": "0-2", "W-L-P": "160-155-0", "Win %": 0.5079365079365079, "Games": 315}, {"Edge (pts)": "2-4", "W-L-P": "113-100-0", "Win %": 0.5305164319248826, "Games": 213}, {"Edge (pts)": "4-7", "W-L-P": "75-57-0", "Win %": 0.5681818181818182, "Games": 132}, {"Edge (pts)": "7+", "W-L-P": "78-56-0", "Win %": 0.582089552238806, "Games": 134}], "ou_by_edge": [{"Edge (pts)": "0-2", "W-L-P": "123-123-0", "Win %": 0.5, "Games": 246}, {"Edge (pts)": "2-4", "W-L-P": "123-101-0", "Win %": 0.5491071428571429, "Games": 224}, {"Edge (pts)": "4-7", "W-L-P": "119-100-0", "Win %": 0.54337899543379, "Games": 219}, {"Edge (pts)": "7+", "W-L-P": "51-57-0", "Win %": 0.4722222222222222, "Games": 108}], "by_spread": [{"Game type": "Under 7", "Games": 402, "ATS": "197-197-0", "ATS Win %": 0.5, "ATS n": 394, "O/U": "225-175-0", "O/U Win %": 0.5625, "O/U n": 400, "Bets": 794, "Profit": 52.915217768752896, "ROI": 0.013328770218829444}, {"Game type": "7 to 14.5", "Games": 199, "ATS": "112-87-0", "ATS Win %": 0.5628140703517588, "ATS n": 199, "O/U": "93-104-0", "O/U Win %": 0.4720812182741117, "O/U n": 197, "Bets": 396, "Profit": -21.40579197317875, "ROI": -0.010811006047059975}, {"Game type": "15+", "Games": 201, "ATS": "117-84-0", "ATS Win %": 0.582089552238806, "ATS n": 201, "O/U": "98-102-0", "O/U Win %": 0.49, "O/U n": 200, "Bets": 401, "Profit": 49.18344637256486, "ROI": 0.02453039719329918}], "by_conference": [{"Game type": "Conference", "Games": 4, "ATS": "2-2-0", "ATS Win %": 0.5, "ATS n": 4, "O/U": "2-2-0", "O/U Win %": 0.5, "O/U n": 4, "Bets": 8, "Profit": -1.7310004810004793, "ROI": -0.04327501202501198}, {"Game type": "Non-conference", "Games": 808, "ATS": "424-366-0", "ATS Win %": 0.5367088607594936, "ATS n": 790, "O/U": "414-379-0", "O/U Win %": 0.5220680958385876, "O/U n": 793, "Bets": 1583, "Profit": 82.4238726491395, "ROI": 0.010413628888078268}], "home_court": {"home_games": 579, "home_margin_bias": 2.6528497409326426, "neutral_games": 233, "neutral_margin_bias": -0.6553648068669525, "applied": 1.927461139896373, "suggested": 4.580310880829016}, "daily": [{"date": "20261113", "games": 55, "ats_cum": 0.6545454545454545, "ou_cum": 0.43636363636363634, "ats_n": 55, "ou_n": 55, "bets": 110, "day_profit": 22.727272727272762, "ats_profit_cum": 68.63636363636365, "ou_profit_cum": -45.90909090909089, "profit_cum": 22.727272727272762, "model_mae": 9.67090909090909, "dk_mae": 10.027272727272727}, {"date": "20261114", "games": 57, "ats_cum": 0.5945945945945946, "ou_cum": 0.46846846846846846, "ats_n": 111, "ou_n": 111, "bets": 112, "day_profit": -4.385068564096678, "ats_profit_cum": 76.17655178013237, "ou_profit_cum": -57.83434761695629, "profit_cum": 18.342204163176078, "model_mae": 9.355357142857143, "dk_mae": 8.910714285714286}, {"date": "20261115", "games": 35, "ats_cum": 0.5821917808219178, "ou_cum": 0.4689655172413793, "ats_n": 146, "ou_n": 145, "bets": 69, "day_profit": -11.303376087935444, "ats_profit_cum": 81.67776401852439, "ou_profit_cum": -74.63893594328374, "profit_cum": 7.0388280752406445, "model_mae": 11.845714285714285, "dk_mae": 10.7}, {"date": "20261116", "games": 22, "ats_cum": 0.5654761904761905, "ou_cum": 0.46987951807228917, "ats_n": 168, "ou_n": 166, "bets": 43, "day_profit": -23.760727171852487, "ats_profit_cum": 67.2787793478006, "ou_profit_cum": -84.00067844441243, "profit_cum": -16.721899096611835, "model_mae": 17.554545454545455, "dk_mae": 12.0}, {"date": "20261117", "games": 55, "ats_cum": 0.5565610859728507, "ou_cum": 0.4794520547945205, "ats_n": 221, "ou_n": 219, "bets": 106, "day_profit": -3.143456652440558, "ats_profit_cum": 71.11788119965766, "ou_profit_cum": -90.98323694871006, "profit_cum": -19.865355749052398, "model_mae": 10.91851851851852, "dk_mae": 10.87037037037037}, {"date": "20261118", "games": 61, "ats_cum": 0.5321428571428571, "ou_cum": 0.4946236559139785, "ats_n": 280, "ou_n": 279, "bets": 119, "day_profit": -33.6507799155183, "ats_profit_cum": 23.83834477494807, "ou_profit_cum": -77.35448043951877, "profit_cum": -53.5161356645707, "model_mae": 10.42666666666667, "dk_mae": 9.316666666666666}, {"date": "20261119", "games": 29, "ats_cum": 0.5275080906148867, "ou_cum": 0.4967532467532468, "ats_n": 309, "ou_n": 308, "bets": 58, "day_profit": -11.617459763879198, "ats_profit_cum": 13.30998512190811, "ou_profit_cum": -78.443580550358, "profit_cum": -65.1335954284499, "model_mae": 9.555172413793105, "dk_mae": 9.879310344827585}, {"date": "20261120", "games": 51, "ats_cum": 0.5194444444444445, "ou_cum": 0.5027932960893855, "ats_n": 360, "ou_n": 358, "bets": 101, "day_profit": -16.723553012460194, "ats_profit_cum": -11.04934596111277, "ou_profit_cum": -70.80780247979732, "profit_cum": -81.8571484409101, "model_mae": 11.649019607843139, "dk_mae": 10.53921568627451}, {"date": "20261121", "games": 51, "ats_cum": 0.530562347188264, "ou_cum": 0.5122549019607843, "ats_n": 409, "ou_n": 408, "bets": 99, "day_profit": 66.229634194012, "ats_profit_cum": 28.799320167148544, "ou_profit_cum": -44.42683441404663, "profit_cum": -15.627514246898087, "model_mae": 10.264000000000001, "dk_mae": 11.18}, {"date": "20261122", "games": 38, "ats_cum": 0.5426008968609866, "ou_cum": 0.5224215246636771, "ats_n": 446, "ou_n": 446, "bets": 75, "day_profit": 92.39402361249347, "ats_profit_cum": 81.53333792398399, "ou_profit_cum": -4.766828558388603, "profit_cum": 76.7665093655954, "model_mae": 10.502631578947367, "dk_mae": 10.710526315789474}, {"date": "20261123", "games": 34, "ats_cum": 0.5418410041841004, "ou_cum": 0.5292887029288703, "ats_n": 478, "ou_n": 478, "bets": 64, "day_profit": 33.34122934436125, "ats_profit_cum": 83.03876619341374, "ou_profit_cum": 27.068972516542907, "profit_cum": 110.10773870995664, "model_mae": 9.01875, "dk_mae": 8.75}, {"date": "20261124", "games": 78, "ats_cum": 0.5216606498194946, "ou_cum": 0.5261261261261261, "ats_n": 554, "ou_n": 555, "bets": 153, "day_profit": -108.3196640013472, "ats_profit_cum": -11.900745351694056, "ou_profit_cum": 13.688820060303499, "profit_cum": 1.788074708609443, "model_mae": 10.415584415584414, "dk_mae": 10.136363636363637}, {"date": "20261125", "games": 58, "ats_cum": 0.5295081967213114, "ou_cum": 0.5286415711947627, "ats_n": 610, "ou_n": 611, "bets": 112, "day_profit": 58.48200962136331, "ats_profit_cum": 31.451315715807652, "ou_profit_cum": 28.8187686141651, "profit_cum": 60.270084329972754, "model_mae": 8.714285714285717, "dk_mae": 8.678571428571429}, {"date": "20261126", "games": 21, "ats_cum": 0.5317460317460317, "ou_cum": 0.5245641838351822, "ats_n": 630, "ou_n": 631, "bets": 40, "day_profit": -10.81479651515712, "ats_profit_cum": 44.59520544194547, "ou_profit_cum": 4.860082372870163, "profit_cum": 49.455287814815634, "model_mae": 7.965000000000001, "dk_mae": 7.8}, {"date": "20261127", "games": 49, "ats_cum": 0.528023598820059, "ou_cum": 0.5184094256259205, "ats_n": 678, "ou_n": 679, "bets": 96, "day_profit": -59.384694589298164, "ats_profit_cum": 24.554415740030453, "ou_profit_cum": -34.48382251451298, "profit_cum": -9.929406774482526, "model_mae": 10.946938775510203, "dk_mae": 10.785714285714286}, {"date": "20261128", "games": 63, "ats_cum": 0.5337837837837838, "ou_cum": 0.5134770889487871, "ats_n": 740, "ou_n": 742, "bets": 125, "day_profit": 3.871233430603347, "ats_profit_cum": 67.41726626467198, "ou_profit_cum": -73.47543960855116, "profit_cum": -6.058173343879176, "model_mae": 8.7031746031746, "dk_mae": 8.658730158730158}, {"date": "20261129", "games": 45, "ats_cum": 0.5357142857142857, "ou_cum": 0.5184243964421855, "ats_n": 784, "ou_n": 787, "bets": 89, "day_profit": 52.47484396827306, "ats_profit_cum": 85.65246923919081, "ou_profit_cum": -39.23579861479692, "profit_cum": 46.41667062439389, "model_mae": 8.784444444444444, "dk_mae": 8.877777777777778}, {"date": "20261130", "games": 10, "ats_cum": 0.5365239294710328, "ou_cum": 0.5219573400250941, "ats_n": 794, "ou_n": 797, "bets": 20, "day_profit": 34.276201543745096, "ats_profit_cum": 93.42100766195401, "ou_profit_cum": -12.728135493815024, "profit_cum": 80.69287216813899, "model_mae": 7.909999999999998, "dk_mae": 8.4}]}, "breakeven": 0.5238095238095238, "unit": 5.0, "min_sample": 100, "home_court_setting": 3.0};
+const $ = s => document.querySelector(s);
+const fmt = {
+  pct: v => v == null ? "–" : (v * 100).toFixed(1) + "%",
+  pts: v => v == null ? "–" : v.toFixed(1),
+  signed: v => v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1),
+  usd: v => v == null ? "–" : (v < 0 ? "−$" : v > 0 ? "+$" : "$") + Math.abs(v).toFixed(2),
+  usd0: v => v == null ? "–" : (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)),
+  date: d => d ? `${d.slice(4,6)}/${d.slice(6,8)}/${d.slice(0,4)}` : "",
+  short: d => d ? `${+d.slice(4,6)}/${+d.slice(6,8)}` : "",
+};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const spreadText = (team, v) => v == null ? "–" : `${esc(team)} ${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+const resultCell = r => r ? `<span class="res ${r.toLowerCase()}">${r}</span>` : '<span class="muted">–</span>';
+const moneyCell = v => v == null ? '<span class="muted">–</span>'
+  : `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}">${fmt.usd(v)}</span>`;
+const record = r => r ? `${r.W}-${r.L}-${r.P}` : "–";
+
+$("#generated").textContent = "Updated " + DATA.generated;
+
+/* ---------------- Tiles ---------------- */
+(function tiles() {
+  const s = DATA.season, el = $("#tiles");
+  if (!s) { el.hidden = true; return; }
+  $("#season-range").textContent =
+    `Season to date: ${fmt.date(s.from)} – ${fmt.date(s.to)} · ${s.days} game days · ${s.overall.games} graded games`;
+  const be = DATA.breakeven;
+  const small = r => r && r.n < DATA.min_sample ? ` · only ${r.n} decided, too few to judge` : "";
+  const o = s.overall, m = s.money;
+  const vsLine = (o.model_margin_mae_vs_line_games != null && o.dk_margin_mae != null)
+    ? (o.model_margin_mae_vs_line_games <= o.dk_margin_mae ? "Beating the line's accuracy" : "Line is more accurate")
+    : "No lines matched yet";
+  const profitVal = v => `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${fmt.usd(v)}</span>`;
+  const items = [
+    [`Profit ($${DATA.unit}/bet)`, profitVal(m.total.profit),
+      `${m.total.bets} bets · ROI ${fmt.pct(m.total.roi)} · ATS&nbsp;${fmt.usd(m.ats.profit)} · O/U&nbsp;${fmt.usd(m.ou.profit)}`],
+    ["ATS record", record(s.ats), `${fmt.pct(s.ats.pct)} · break-even ${fmt.pct(be)}${small(s.ats)}`],
+    ["Over/under record", record(s.ou), `${fmt.pct(s.ou.pct)} · break-even ${fmt.pct(be)}${small(s.ou)}`],
+    ["Winner correct", fmt.pct(o.winner_pct), `${o.games} games`],
+    ["Margin error (MAE)", fmt.pts(o.model_margin_mae_vs_line_games ?? o.margin_mae) + " pts",
+      `DraftKings ${fmt.pts(o.dk_margin_mae)} pts · ${vsLine}`],
+    ["Total error (MAE)", fmt.pts(o.model_total_mae_vs_line_games ?? o.total_mae) + " pts",
+      `DraftKings ${fmt.pts(o.dk_total_mae)} pts · bias ${fmt.signed(o.total_bias)}`],
+  ];
+  el.innerHTML = items.map(([l, v, n]) =>
+    `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+})();
+
+/* ---------------- Sortable table helper ---------------- */
+function makeTable(table, columns, rows, defaultSort) {
+  let sort = defaultSort || null;
+  function render() {
+    let data = rows();
+    if (sort) {
+      const col = columns.find(c => c.key === sort.key);
+      const val = col.sortValue || (r => r[col.key]);
+      data = [...data].sort((a, b) => {
+        const x = val(a), y = val(b);
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+      });
+    }
+    table.innerHTML =
+      "<thead><tr>" + columns.map(c => {
+        const s = sort && sort.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : "none";
+        return `<th class="${c.num ? "num" : ""}" data-key="${c.key}" aria-sort="${s}" tabindex="0">${c.label}</th>`;
+      }).join("") + "</tr></thead><tbody>" +
+      data.map(r => "<tr>" + columns.map(c =>
+        `<td class="${c.num ? "num" : ""}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join("") + "</tr>").join("") +
+      "</tbody>";
+    table.querySelectorAll("th").forEach(th => {
+      const go = () => {
+        const key = th.dataset.key;
+        sort = sort && sort.key === key ? { key, dir: -sort.dir } : { key, dir: columns.find(c => c.key === key).num ? -1 : 1 };
+        render();
+      };
+      th.onclick = go;
+      th.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
+    return data.length;
+  }
+  return render;
+}
+
+/* ---------------- Today's picks ---------------- */
+(function picks() {
+  $("#picks-title").textContent = DATA.picks_date ? `Picks for ${fmt.date(DATA.picks_date)}` : "Today's picks";
+  const all = DATA.picks || [];
+  const empty = $("#picks-empty");
+  if (!all.length) { empty.hidden = false; empty.textContent = "No predictions file found. Run prediction.py."; return; }
+  const maxEdge = Math.max(4, ...all.map(r => r["Spread Edge Abs"] || 0));
+  const edgeCell = v => v == null ? '<span class="muted">–</span>'
+    : `${v.toFixed(1)}<span class="edge-bar" style="width:${Math.round(Math.min(v, maxEdge) / maxEdge * 46)}px"></span>`;
+  const columns = [
+    { key: "matchup", label: "Matchup", sortValue: r => r["Away Team"],
+      render: r => `${esc(r["Away Team"])} @ <span class="strong">${esc(r["Home Team"])}</span>` +
+        (r["Neutral Site"] ? '<span class="badge" title="Neutral site - no home court">Neutral</span>' : "") },
+    { key: "score", label: "Model score", num: true, sortValue: r => r["Home Score"] - r["Away Score"],
+      render: r => `${fmt.pts(r["Away Score"])} – ${fmt.pts(r["Home Score"])}` },
+    { key: "Model Home Spread", label: "Model spread", num: true,
+      render: r => spreadText(r["Home Team"], r["Model Home Spread"]) },
+    { key: "DK Home Spread", label: "DK spread", num: true,
+      render: r => spreadText(r["Home Team"], r["DK Home Spread"]) },
+    { key: "Spread Edge Abs", label: "Spread edge", num: true, render: r => edgeCell(r["Spread Edge Abs"]) },
+    { key: "ATS Pick", label: "ATS lean", render: r => r["ATS Pick"] ? `<span class="strong">${esc(r["ATS Pick"])}</span>` : '<span class="muted">–</span>' },
+    { key: "Total", label: "Model total", num: true, render: r => fmt.pts(r["Total"]) },
+    { key: "DK Over Under", label: "DK total", num: true, render: r => fmt.pts(r["DK Over Under"]) },
+    { key: "Total Edge Abs", label: "Total edge", num: true, render: r => r["Total Edge Abs"] == null ? '<span class="muted">–</span>' : r["Total Edge Abs"].toFixed(1) },
+    { key: "O/U Pick", label: "O/U lean", render: r => r["O/U Pick"] ? `<span class="strong">${r["O/U Pick"]}</span>` : '<span class="muted">–</span>' },
+  ];
+  const filtered = () => {
+    const q = $("#pick-search").value.trim().toLowerCase();
+    const minEdge = +$("#pick-edge").value;
+    const needLine = $("#pick-line").checked;
+    return all.filter(r =>
+      (!q || (r["Away Team"] + " " + r["Home Team"]).toLowerCase().includes(q)) &&
+      (!needLine || r["DK Home Spread"] != null) &&
+      (minEdge === 0 || (r["Spread Edge Abs"] ?? -1) >= minEdge));
+  };
+  const render = makeTable($("#picks-table"), columns, filtered, { key: "Spread Edge Abs", dir: -1 });
+  const update = () => {
+    const n = render();
+    empty.hidden = n > 0; empty.textContent = "No games match these filters.";
+  };
+  ["#pick-search", "#pick-edge", "#pick-line"].forEach(s => $(s).addEventListener("input", update));
+  update();
+})();
+
+/* ---------------- Last graded day ---------------- */
+(function results() {
+  const rows = DATA.results || [];
+  const empty = $("#results-empty");
+  if (!DATA.results_date || !rows.length) {
+    empty.hidden = false; empty.textContent = "No graded games yet. Run finalresults.py the morning after a slate.";
+    $("#results-summary").textContent = ""; return;
+  }
+  $("#results-title").textContent = `Results for ${fmt.date(DATA.results_date)}`;
+  const cnt = (k, v) => rows.filter(r => r[k] === v).length;
+  const mae = k => rows.length ? rows.reduce((a, r) => a + Math.abs(r[k] ?? 0), 0) / rows.filter(r => r[k] != null).length : null;
+  const dayProfit = rows.reduce((a, r) => a + (r["Bet Profit"] ?? 0), 0);
+  $("#results-summary").textContent =
+    `${rows.length} games · winner ${rows.filter(r => r["Winner Correct"]).length}/${rows.length} · ` +
+    `ATS ${cnt("ATS Result","Win")}-${cnt("ATS Result","Loss")}-${cnt("ATS Result","Push")} · ` +
+    `O/U ${cnt("O/U Result","Win")}-${cnt("O/U Result","Loss")}-${cnt("O/U Result","Push")} · ` +
+    `profit ${fmt.usd(dayProfit)} at $${DATA.unit}/bet · ` +
+    `margin MAE ${fmt.pts(mae("Margin Error"))}`;
+  const columns = [
+    { key: "matchup", label: "Matchup", sortValue: r => r["Away Team"],
+      render: r => `${esc(r["Away Team"])} @ <span class="strong">${esc(r["Home Team"])}</span>` },
+    { key: "pred", label: "Predicted", num: true, sortValue: r => r["Home Score"] - r["Away Score"],
+      render: r => `${fmt.pts(r["Away Score"])} – ${fmt.pts(r["Home Score"])}` },
+    { key: "actual", label: "Final", num: true, sortValue: r => r["Home Actual Score"] - r["Away Actual Score"],
+      render: r => `${r["Away Actual Score"]} – ${r["Home Actual Score"]}` },
+    { key: "Winner Correct", label: "Winner", render: r => resultCell(r["Winner Correct"] ? "Win" : "Loss").replace(">Win<", ">Correct<").replace(">Loss<", ">Wrong<") },
+    { key: "Margin Error", label: "Margin error", num: true, sortValue: r => Math.abs(r["Margin Error"] ?? 0), render: r => fmt.signed(r["Margin Error"]) },
+    { key: "ATS Pick", label: "ATS lean", render: r => r["ATS Pick"] ? esc(r["ATS Pick"]) : '<span class="muted">–</span>' },
+    { key: "ATS Result", label: "ATS", render: r => resultCell(r["ATS Result"]) },
+    { key: "O/U Pick", label: "O/U lean", render: r => r["O/U Pick"] || '<span class="muted">–</span>' },
+    { key: "O/U Result", label: "O/U", render: r => resultCell(r["O/U Result"]) },
+    { key: "Bet Profit", label: "Profit", num: true, render: r => moneyCell(r["Bet Profit"]) },
+    { key: "Total Error", label: "Total error", num: true, sortValue: r => Math.abs(r["Total Error"] ?? 0), render: r => fmt.signed(r["Total Error"]) },
+  ];
+  makeTable($("#results-table"), columns, () => rows, { key: "Margin Error", dir: -1 })();
+})();
+
+/* ---------------- Charts ---------------- */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceTicks(min, max, count = 5) {
+  const span = max - min || 1;
+  const step0 = span / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const out = []; for (let v = lo; v <= hi + step / 2; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function dataTable(section, headers, rows) {
+  section.querySelector("table.data").innerHTML =
+    "<thead><tr>" + headers.map(h => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+    rows.map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
+}
+function showTip(section, html, x, y) {
+  const tip = section.querySelector(".tooltip");
+  tip.innerHTML = html; tip.style.display = "block";
+  const box = section.getBoundingClientRect(), w = tip.offsetWidth;
+  tip.style.left = Math.min(Math.max(8, x - w / 2), box.width - w - 8) + "px";
+  tip.style.top = Math.max(8, y - tip.offsetHeight - 14) + "px";
+}
+function hideTip(section) { section.querySelector(".tooltip").style.display = "none"; }
+
+function lineChart(section, cfg) {
+  const svg = section.querySelector("svg");
+  const draw = () => {
+    svg.innerHTML = "";
+    const W = svg.clientWidth || 500, H = 260, m = { t: 10, r: cfg.rightPad || 64, b: 28, l: cfg.leftPad || 44 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const xs = cfg.labels, n = xs.length;
+    const vals = cfg.series.flatMap(s => s.values).filter(v => v != null).concat(cfg.ref != null ? [cfg.ref] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (cfg.yMin != null) lo = Math.min(lo, cfg.yMin);
+    if (cfg.yMax != null) hi = Math.max(hi, cfg.yMax);
+    const ticks = niceTicks(lo, hi, 4);
+    lo = ticks[0]; hi = ticks[ticks.length - 1];
+    const x = i => m.l + (n <= 1 ? (W - m.l - m.r) / 2 : i * (W - m.l - m.r) / (n - 1));
+    const y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+    ticks.forEach(t => {
+      el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+      const tx = el("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--text-muted)",
+        "font-variant-numeric": "tabular-nums" }, svg);
+      tx.textContent = cfg.yFmt(t);
+    });
+    el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+    const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - m.l - m.r) / 60))));
+    xs.forEach((d, i) => {
+      const isLast = i === n - 1;
+      if (i % every && !isLast) return;
+      if (!isLast && i > n - 1 - every * 0.6) return;   // keep clear of the final date label
+      const tx = el("text", { x: x(i), y: H - m.b + 17, "text-anchor": "middle", "font-size": 11, fill: "var(--text-muted)" }, svg);
+      tx.textContent = fmt.short(d);
+    });
+    if (cfg.ref != null) {
+      el("line", { x1: m.l, x2: W - m.r, y1: y(cfg.ref), y2: y(cfg.ref), stroke: "var(--text-muted)",
+        "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+    }
+    cfg.series.forEach(s => {
+      let d = "", pen = false;
+      s.values.forEach((v, i) => {
+        if (v == null) { pen = false; return; }
+        d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true;
+      });
+      el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+      const lastI = s.values.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
+      if (lastI != null) {
+        el("circle", { cx: x(lastI), cy: y(s.values[lastI]), r: 4, fill: s.color, stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+        s._end = { x: x(lastI), y: y(s.values[lastI]), v: s.values[lastI] };
+      }
+    });
+    // direct end labels, nudged apart if they collide
+    const ends = cfg.series.filter(s => s._end).map(s => ({ s, ly: s._end.y }));
+    ends.sort((a, b) => a.ly - b.ly);
+    for (let i = 1; i < ends.length; i++) if (ends[i].ly - ends[i - 1].ly < 14) ends[i].ly = ends[i - 1].ly + 14;
+    ends.forEach(({ s, ly }) => {
+      const tx = el("text", { x: s._end.x + 9, y: ly + 4, "font-size": 11, fill: "var(--text-secondary)" }, svg);
+      tx.textContent = `${s.name} ${(cfg.endFmt || cfg.yFmt)(s._end.v)}`;
+    });
+    // hover layer: crosshair + tooltip
+    const cross = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+    const dots = cfg.series.map(s => el("circle", { r: 4.5, fill: s.color, stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" }, svg));
+    const hit = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => {
+      const r = svg.getBoundingClientRect();
+      const px = (e.clientX - r.left) * (W / r.width);
+      const i = n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((px - m.l) / ((W - m.l - m.r) / (n - 1)))));
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      cfg.series.forEach((s, k) => {
+        const v = s.values[i];
+        if (v == null) { dots[k].setAttribute("visibility", "hidden"); return; }
+        dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", "visible");
+      });
+      const sec = section.getBoundingClientRect();
+      showTip(section, `<div class="t-date">${fmt.date(xs[i])}${cfg.extra ? " · " + cfg.extra(i) : ""}</div>` +
+        cfg.series.map(s => `<div class="row"><span><span class="sw" style="background:${s.color}"></span>${s.name}</span><span>${(cfg.tipFmt || cfg.yFmt)(s.values[i])}</span></div>`).join(""),
+        r.left - sec.left + x(i) * (r.width / W), r.top - sec.top + m.t);
+    });
+    hit.addEventListener("mouseleave", () => {
+      cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); hideTip(section);
+    });
+  };
+  draw();
+  new ResizeObserver(draw).observe(svg);
+}
+
+function barChart(section, cfg) {
+  const svg = section.querySelector("svg");
+  const draw = () => {
+    svg.innerHTML = "";
+    const W = svg.clientWidth || 500, H = 260, m = { t: 12, r: 16, b: 44, l: 44 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const y = v => m.t + (1 - v) * (H - m.t - m.b);
+    [0, .25, .5, .75, 1].forEach(t => {
+      el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+      const tx = el("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--text-muted)" }, svg);
+      tx.textContent = (t * 100) + "%";
+    });
+    // break-even reference drawn first so bars sit on top of it; named in the legend
+    el("line", { x1: m.l, x2: W - m.r, y1: y(DATA.breakeven), y2: y(DATA.breakeven), stroke: "var(--text-muted)",
+      "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+    const n = cfg.rows.length, band = (W - m.l - m.r) / n, bw = Math.min(56, band * 0.5);
+    cfg.rows.forEach((r, i) => {
+      const cx = m.l + band * (i + .5);
+      const lab = el("text", { x: cx, y: H - m.b + 17, "text-anchor": "middle", "font-size": 11, fill: "var(--text-muted)" }, svg);
+      lab.textContent = r.label + " pts";
+      if (r.pct == null) {
+        const na = el("text", { x: cx, y: H - m.b - 6, "text-anchor": "middle", "font-size": 11, fill: "var(--text-muted)" }, svg);
+        na.textContent = "no games"; return;
+      }
+      const top = y(r.pct), h = Math.max(1, H - m.b - top), rad = Math.min(4, h);
+      el("path", { d: `M${cx - bw / 2},${H - m.b} V${top + rad} Q${cx - bw / 2},${top} ${cx - bw / 2 + rad},${top} H${cx + bw / 2 - rad} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + rad} V${H - m.b} Z`,
+        fill: "var(--series-1)" }, svg);
+      // value label inside the bar top when it fits (clear of the reference line), else above
+      const inside = h > 40;
+      const v = el("text", { x: cx, y: inside ? top + 16 : top - 7, "text-anchor": "middle", "font-size": 11,
+        "font-weight": inside ? 600 : 400, fill: inside ? "#ffffff" : "var(--text-secondary)" }, svg);
+      v.textContent = fmt.pct(r.pct);
+      const g = el("text", { x: cx, y: H - m.b + 30, "text-anchor": "middle", "font-size": 10, fill: "var(--text-muted)" }, svg);
+      g.textContent = `${r.games} games`;
+      const hit = el("rect", { x: cx - band / 2, y: m.t, width: band, height: H - m.t - m.b, fill: "transparent" }, svg);
+      hit.addEventListener("mousemove", e => {
+        const sec = section.getBoundingClientRect(), b = svg.getBoundingClientRect();
+        showTip(section, `<div class="t-date">Edge ${r.label} pts</div><div class="row"><span>Record</span><span>${r.wlp}</span></div>` +
+          `<div class="row"><span>Win %</span><span>${fmt.pct(r.pct)}</span></div>` +
+          (r.games < DATA.min_sample ? `<div class="muted" style="margin-top:4px">Small sample</div>` : ""),
+          b.left - sec.left + cx * (b.width / W), b.top - sec.top + top * (b.height / H));
+      });
+      hit.addEventListener("mouseleave", () => hideTip(section));
+    });
+    el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  };
+  draw();
+  new ResizeObserver(draw).observe(svg);
+}
+
+(function season() {
+  const s = DATA.season;
+  if (!s || !s.daily.length) { $("#season-section").hidden = true; $("#season-empty").hidden = false; return; }
+  const css = getComputedStyle(document.querySelector(".viz-root"));
+  const c1 = css.getPropertyValue("--series-1").trim(), c2 = css.getPropertyValue("--series-2").trim();
+  const c3 = css.getPropertyValue("--series-3").trim();
+  const d = s.daily, labels = d.map(r => r.date);
+
+  const mt = s.money.total;
+  $("#profit-title").textContent = `Season profit: ${fmt.usd(mt.profit)}`;
+  $("#profit-sub").textContent =
+    `Cumulative, by game day. $${DATA.unit} on every ATS and O/U pick at the DraftKings price ` +
+    `(-110 when no price was saved) · ${mt.bets} bets · $${mt.wagered.toLocaleString()} wagered · ROI ${fmt.pct(mt.roi)}`;
+  lineChart($("#chart-profit"), {
+    labels, ref: 0, yFmt: fmt.usd0, tipFmt: fmt.usd, endFmt: fmt.usd, rightPad: 110, leftPad: 52,
+    extra: i => `${d[i].bets} bets · day ${fmt.usd(d[i].day_profit)}`,
+    series: [{ name: "Total", color: c3, width: 2.5, values: d.map(r => r.profit_cum) },
+             { name: "ATS", color: c1, values: d.map(r => r.ats_profit_cum) },
+             { name: "O/U", color: c2, values: d.map(r => r.ou_profit_cum) }],
+  });
+  dataTable($("#chart-profit"), ["Date", "Bets", "Day profit", "ATS (season)", "O/U (season)", "Total (season)"],
+    d.map(r => [fmt.date(r.date), r.bets, fmt.usd(r.day_profit), fmt.usd(r.ats_profit_cum),
+                fmt.usd(r.ou_profit_cum), fmt.usd(r.profit_cum)]));
+
+  lineChart($("#chart-winpct"), {
+    labels, ref: DATA.breakeven, yMin: 0.4, yMax: 0.6, yFmt: v => v == null ? "–" : (v * 100).toFixed(0) + "%",
+    tipFmt: fmt.pct,
+    extra: i => `${d[i].ats_n} ATS / ${d[i].ou_n} O/U decided`,
+    series: [{ name: "ATS", color: c1, values: d.map(r => r.ats_cum) },
+             { name: "O/U", color: c2, values: d.map(r => r.ou_cum) }],
+  });
+  dataTable($("#chart-winpct"), ["Date", "ATS win %", "ATS decided", "O/U win %", "O/U decided"],
+    d.map(r => [fmt.date(r.date), fmt.pct(r.ats_cum), r.ats_n, fmt.pct(r.ou_cum), r.ou_n]));
+
+  lineChart($("#chart-mae"), {
+    labels, yMin: 0, yFmt: v => v == null ? "–" : v.toFixed(1), tipFmt: v => v == null ? "–" : v.toFixed(1) + " pts",
+    extra: i => `${d[i].games} games`,
+    series: [{ name: "Model", color: c1, values: d.map(r => r.model_mae) },
+             { name: "DK", color: c2, values: d.map(r => r.dk_mae) }],
+  });
+  dataTable($("#chart-mae"), ["Date", "Games", "Model MAE", "DraftKings MAE"],
+    d.map(r => [fmt.date(r.date), r.games, fmt.pts(r.model_mae), fmt.pts(r.dk_mae)]));
+
+  for (const [id, key] of [["#chart-edge-ats", "ats_by_edge"], ["#chart-edge-ou", "ou_by_edge"]]) {
+    const rows = s[key].map(r => ({ label: r["Edge (pts)"], pct: r["Win %"], games: r["Games"], wlp: r["W-L-P"] }));
+    barChart($(id), { rows });
+    dataTable($(id), ["Edge (pts)", "W-L-P", "Win %", "Decided games"],
+      rows.map(r => [r.label, r.wlp, fmt.pct(r.pct), r.games]));
+  }
+
+  const segPct = (p, n) => p == null ? '<span class="muted">–</span>'
+    : `<span class="${n < DATA.min_sample ? "muted" : ""}">${fmt.pct(p)}</span>`;
+  const segTable = (sel, rows) => {
+    $(sel).innerHTML = "<thead><tr><th>Game type</th><th class='num'>Games</th><th>ATS</th><th class='num'>ATS %</th>" +
+      "<th>O/U</th><th class='num'>O/U %</th><th class='num'>Bets</th><th class='num'>Profit</th><th class='num'>ROI</th></tr></thead><tbody>" +
+      rows.map(r => `<tr><td class="strong">${esc(r["Game type"])}</td><td class="num">${r["Games"]}</td>` +
+        `<td>${r["ATS"]}</td><td class="num">${segPct(r["ATS Win %"], r["ATS n"])}</td>` +
+        `<td>${r["O/U"]}</td><td class="num">${segPct(r["O/U Win %"], r["O/U n"])}</td>` +
+        `<td class="num">${r["Bets"]}</td><td class="num">${moneyCell(r["Bets"] ? r["Profit"] : null)}</td>` +
+        `<td class="num">${fmt.pct(r["ROI"])}</td></tr>`).join("") + "</tbody>";
+    $(sel).querySelectorAll("th").forEach(th => th.style.cursor = "default");
+  };
+  segTable("#seg-spread", s.by_spread || []);
+  segTable("#seg-conf", s.by_conference || []);
+  $("#seg-unknown").hidden = !(s.by_conference || []).some(r => r["Game type"] === "Unknown");
+
+  const hc = s.home_court;
+  const enough = hc.home_games >= 200;
+  $("#home-court").innerHTML = [
+    ["True home games", `${hc.home_games} · margin bias ${fmt.signed(hc.home_margin_bias)} pts`],
+    ["Neutral-site games", `${hc.neutral_games} · margin bias ${fmt.signed(hc.neutral_margin_bias)} pts`],
+    ["HOME_COURT_POINTS now", fmt.pts(DATA.home_court_setting)],
+    ["Suggested", `${fmt.pts(hc.suggested)}${enough ? "" : " (wait for ~200 home games before changing it)"}`],
+  ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join("");
+})();
+</script>
+</body>
+</html>
